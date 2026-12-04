@@ -563,11 +563,16 @@ function onKeyEvent(key as string, press as boolean) as boolean
             if isValid(m.resume)
                 if m.resume.hasFocus()
                     quickplayData = CreateObject("roSGNode", "TVSeasonData")
-                    quickplayData.json = {
-                        id: m.top.seasonData.json.id,
-                        SeriesId: m.top.seasonData.json.LookupCI("SeriesId")
-                    }
-                    quickplayData.type = ItemType.SEASON
+                    if m.top.allEpisodesMode
+                        quickplayData.json = { id: m.top.seasonData.json.id }
+                        quickplayData.type = ItemType.SERIES
+                    else
+                        quickplayData.json = {
+                            id: m.top.seasonData.json.id,
+                            SeriesId: m.top.seasonData.json.LookupCI("SeriesId")
+                        }
+                        quickplayData.type = ItemType.SEASON
+                    end if
                     quickplayData.quickplayFromResume = true
                     m.top.quickPlayNode = quickplayData
                     return true

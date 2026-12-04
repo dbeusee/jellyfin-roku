@@ -790,11 +790,67 @@ function hasNextUpEpisode(parentID as string) as boolean
     return false
 end function
 
+function shouldShowAllEpisodesInSeries() as boolean
+    ' Read the same server default and Web preference used by Jellyfin Web.
+    serverConfiguration = api.system.GetConfiguration()
+    displayPreferences = api.displayPreferences.Get("usersettings", {
+        userid: m.global.session.user.id,
+        client: "emby"
+    })
+
+    userOverride = chainLookupReturn(displayPreferences, "CustomPrefs.enableAllEpisodesInSeries", invalid)
+    if isValid(userOverride)
+        return isStringEqual(LCase(userOverride), "true")
+    end if
+
+    return chainLookupReturn(serverConfiguration, "EnableAllEpisodesInSeries", false)
+end function
+
+function CreateSeriesEpisodesGroup(seriesID as string, seriesData as object) as dynamic
+    seriesJson = seriesData.json
+    seriesJson.AddReplace("SeriesId", seriesID)
+    seriesData.json = seriesJson
+
+    group = CreateObject("roSGNode", "TVSeasonDetails")
+    group.allEpisodesMode = true
+    group.optionsAvailable = false
+    group.displayResumeButton = hasResummableEpisode(seriesID) or hasUnplayedEpisode(seriesID)
+
+    m.global.sceneManager.callFunc("pushScene", group)
+
+    group.seasonData = seriesData
+    group.objects = TVEpisodes(seriesID, "", true)
+    group.episodeObjects = group.objects
+
+    group.observeField("refreshSeasonDetailsData", m.port)
+    group.observeField("playSeasonFromStart", m.port)
+    group.observeFieldScoped("selectedItem", m.port)
+    group.observeField("quickPlayNode", m.port)
+
+    stopLoadingSpinner()
+    return group
+end function
+
 function CreateSeriesDetailsGroup(seriesID as string) as dynamic
     ' validate series node
     if not isValidAndNotEmpty(seriesID) then return invalid
 
     startLoadingSpinner()
+
+    if shouldShowAllEpisodesInSeries()
+        apiSeriesData = api.items.GetByID(seriesID, {
+            userId: m.global.session.user.id,
+            enableImageTypes: `${ImageType.PRIMARY}, ${ImageType.BACKDROP}, ${ImageType.THUMB}`,
+            imageTypeLimit: 1,
+            enableTotalRecordCount: false
+        })
+
+        if isValid(apiSeriesData)
+            seriesData = CreateObject("roSGNode", "SeriesData")
+            seriesData.json = apiSeriesData
+            return CreateSeriesEpisodesGroup(seriesID, seriesData)
+        end if
+    end if
 
     ' Get season data early in the function so we can check number of seasons.
     apiSeasonData = api.shows.GetSeasons(seriesID, {

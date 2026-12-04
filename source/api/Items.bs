@@ -647,18 +647,29 @@ end function
 
 ' Returns a list of TV Shows for a given TV Show and season
 ' Accepts strings for the TV Show Id and the season Id
-function TVEpisodes(showId as string, seasonId as string) as dynamic
+function TVEpisodes(showId as string, seasonId as string, showSeasonNumber = false as boolean) as dynamic
     ' Get and validate data
-    data = api.shows.GetEpisodes(showId,
-        {
-            "seasonId": seasonId,
-            "UserId": m.global.session.user.id,
-            ' Add overview to get episode overview without making additional calls
-            ' to ItemMetaData, which is very expensive when done for each episode in a season
-            "fields": "MediaStreams,MediaSources,Overview"
-        })
+    params = {
+        "UserId": m.global.session.user.id,
+        ' Add overview to get episode overview without making additional calls
+        ' to ItemMetaData, which is very expensive when done for each episode in a season
+        "fields": "MediaStreams,MediaSources,Overview"
+    }
+
+    if isValidAndNotEmpty(seasonId)
+        params.AddReplace("seasonId", seasonId)
+    end if
+
+    if showSeasonNumber
+        params.AddReplace("isMissing", false)
+        params.AddReplace("enableTotalRecordCount", false)
+    end if
+
+    data = api.shows.GetEpisodes(showId, params)
 
     if data = invalid or data.Items = invalid then return invalid
+
+    if showSeasonNumber then sortEpisodesBySeasonAndNumber(data.Items)
 
     results = []
     for each item in data.Items
@@ -666,6 +677,7 @@ function TVEpisodes(showId as string, seasonId as string) as dynamic
         tmp.posterURL = ItemImageURL(item, ImageType.PRIMARY, imageSizes.EPISODE_LIST)
         tmp.json = item
         tmp.overview = item.overview
+        tmp.showSeasonNumber = showSeasonNumber
         results.push(tmp)
     end for
     data.Items = results
@@ -697,6 +709,33 @@ function TVSeasonExtras(seasonId as string) as dynamic
     end for
 
     return { Items: results }
+end function
+
+' Sorts an episode array by numeric season and episode numbers.
+function sortEpisodesBySeasonAndNumber(episodes as object) as object
+    if not isValid(episodes) or episodes.Count() < 2 then return episodes
+
+    for i = 1 to episodes.Count() - 1
+        current = episodes[i]
+        currentSeason = chainLookupReturn(current, "ParentIndexNumber", 0)
+        currentNumber = chainLookupReturn(current, "IndexNumber", 0)
+        j = i - 1
+
+        while j >= 0
+            previous = episodes[j]
+            previousSeason = chainLookupReturn(previous, "ParentIndexNumber", 0)
+            previousNumber = chainLookupReturn(previous, "IndexNumber", 0)
+            shouldMove = previousSeason > currentSeason or (previousSeason = currentSeason and previousNumber > currentNumber)
+            if not shouldMove then exit while
+
+            episodes[j + 1] = previous
+            j = j - 1
+        end while
+
+        episodes[j + 1] = current
+    end for
+
+    return episodes
 end function
 
 function TVEpisodeShuffleList(show_id as string)

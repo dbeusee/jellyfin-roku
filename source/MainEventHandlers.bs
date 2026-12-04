@@ -637,6 +637,9 @@ sub onRefreshSeasonDetailsDataEvent()
         seriesID = chainLookupReturn(currentScene, "seasonData.json.SeriesId", invalid)
         seasonID = chainLookupReturn(currentScene, "seasonData.id", invalid)
         if isAllValid([seasonID, seriesID])
+            episodeSeasonID = seasonID
+            if currentScene.allEpisodesMode then episodeSeasonID = ""
+
             ' Determine if the resume button needs to be shown
             displayResumeButton = hasResummableEpisode(seasonID)
             if not displayResumeButton
@@ -649,7 +652,7 @@ sub onRefreshSeasonDetailsDataEvent()
             if isValid(episodeList)
                 focusedItem = chainLookupReturn(episodeList, "itemFocused", 0)
             end if
-            currentScene.objects = TVEpisodes(seriesID, seasonID)
+            currentScene.objects = TVEpisodes(seriesID, episodeSeasonID, currentScene.allEpisodesMode)
             currentScene.episodeObjects = currentScene.objects
             if isValid(episodeList)
                 episodeList.jumpToItem = focusedItem
@@ -1018,25 +1021,40 @@ end sub
 sub onPlaySeasonFromStartEvent(msg)
     season = msg.getRoSGNode()
 
-    seriesID = chainLookupReturn(season, "seasonData.json.SeriesId", invalid)
-    seasonID = chainLookupReturn(season, "seasonData.id", invalid)
+    allEpisodesMode = chainLookupReturn(season, "allEpisodesMode", false)
+    if allEpisodesMode
+        seriesID = chainLookupReturn(season, "seasonData.json.id", invalid)
+        seasonID = invalid
+    else
+        seriesID = chainLookupReturn(season, "seasonData.json.SeriesId", invalid)
+        seasonID = chainLookupReturn(season, "seasonData.id", invalid)
+    end if
     shufflePlay = chainLookupReturn(season, "shufflePlay", false)
 
-    if not isAllValid([seriesID, seasonID]) then return
+    if not isValid(seriesID) then return
+    if not allEpisodesMode and not isValid(seasonID) then return
 
     startLoadingSpinner()
 
-    listOfEpisodes = api.shows.GetEpisodes(seriesID, {
-        "seasonId": seasonID,
+    sortBy = shufflePlay ? "Random" : "SortName"
+
+    episodeParams = {
         "userid": m.global.session.user.id,
         "EnableTotalRecordCount": false,
-        "SortBy": shufflePlay ? "Random" : "SortName",
+        "SortBy": sortBy,
         "isMissing": false
-    })
+    }
+    if not allEpisodesMode then episodeParams.AddReplace("seasonId", seasonID)
+
+    listOfEpisodes = api.shows.GetEpisodes(seriesID, episodeParams)
 
     if not isChainValid(listOfEpisodes, "items")
         stopLoadingSpinner()
         return
+    end if
+
+    if allEpisodesMode and not shufflePlay
+        sortEpisodesBySeasonAndNumber(listOfEpisodes.items)
     end if
 
     m.global.queueManager.callFunc("clear")

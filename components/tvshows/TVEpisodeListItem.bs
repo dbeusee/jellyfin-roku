@@ -107,7 +107,9 @@ sub itemContentChanged()
 
     if not isChainValid(itemData, "json") then return
 
-    if isValid(itemData.json.indexNumber)
+    if itemData.showSeasonNumber and isAllValid([itemData.json.ParentIndexNumber, itemData.json.IndexNumber])
+        indexNumber = `S${itemData.json.ParentIndexNumber}:E${itemData.json.IndexNumber} - `
+    else if isValid(itemData.json.indexNumber)
         indexNumber = `${itemData.json.indexNumber}. `
 
         if isValid(itemData.json.indexNumberEnd)
